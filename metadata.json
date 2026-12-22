@@ -1,0 +1,6 @@
+{
+  "name": "Sorting & Packing Daily Production Data",
+  "description": "Tile sorting and packing daily production, quality grade percentage, stock inventory, CSV export, and analytics dashboard across 3 plants.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

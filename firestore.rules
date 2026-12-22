@@ -1,0 +1,217 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Bootstrapped workspace admin verified by Google email_verified claim
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'mirson2021@gmail.com';
+    }
+
+    function userProfilePath(uid) {
+      return /databases/$(database)/documents/userProfiles/$(uid);
+    }
+
+    function getUserRole() {
+      return exists(userProfilePath(request.auth.uid))
+        ? get(userProfilePath(request.auth.uid)).data.role
+        : '';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isSignedIn() && getUserRole() == 'ADMIN');
+    }
+
+    function isOperator() {
+      return isSignedIn() && getUserRole() == 'OPERATOR';
+    }
+
+    function isManager() {
+      return isSignedIn() && getUserRole() == 'MANAGER';
+    }
+
+    function hasWorkspaceAccess() {
+      return isAdmin() || isOperator() || isManager();
+    }
+
+    function canEnterData() {
+      return isOperator() || isAdmin();
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 80 &&
+             data.email is string &&
+             data.email.size() >= 3 &&
+             data.email.size() <= 120 &&
+             data.role in ['OPERATOR', 'MANAGER', 'ADMIN'] &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidProductionEntry(data) {
+      return data.createdBy is string &&
+             data.createdBy.size() >= 1 &&
+             data.createdBy.size() <= 128 &&
+             data.createdByLabel is string &&
+             data.createdByLabel.size() >= 1 &&
+             data.createdByLabel.size() <= 80 &&
+             data.date is string &&
+             data.date.size() == 10 &&
+             data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             data.plant in ['Plant 1', 'Plant 2', 'Plant 3'] &&
+             data.size is string &&
+             data.size.size() >= 1 &&
+             data.size.size() <= 40 &&
+             data.sqmPerBox is number &&
+             data.sqmPerBox > 0 &&
+             data.sqmPerBox <= 100 &&
+             data.model is string &&
+             data.model.size() >= 1 &&
+             data.model.size() <= 80 &&
+             data.aGradeBoxes is int &&
+             data.aGradeBoxes >= 0 &&
+             data.aGradeBoxes <= 1000000 &&
+             data.bGradeBoxes is int &&
+             data.bGradeBoxes >= 0 &&
+             data.bGradeBoxes <= 1000000 &&
+             data.rejectionBoxes is int &&
+             data.rejectionBoxes >= 0 &&
+             data.rejectionBoxes <= 1000000 &&
+             (data.aGradeBoxes + data.bGradeBoxes + data.rejectionBoxes) > 0 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    // RBAC User Profiles — PII (email) restricted to profile owner or Admin
+    match /userProfiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      // Self-registration: strictly OPERATOR unless verified bootstrapped admin
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'role', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == request.auth.uid &&
+                       (
+                         incoming().role == 'OPERATOR' ||
+                         (incoming().role == 'ADMIN' && isBootstrappedAdmin())
+                       );
+
+      // Update: owner can update displayName only; Admin can update role & displayName
+      allow update: if isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isOwner(userId) &&
+                           incoming().role == existing().role &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+                         (isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+    }
+
+    // Shared production data across 3 plants:
+    // - OPERATOR & ADMIN can create, update, delete
+    // - MANAGER can read reports (get/list) only — strictly blocked from writes!
+    match /productionEntries/{entryId} {
+      allow get: if isValidId(entryId) && hasWorkspaceAccess();
+      allow list: if hasWorkspaceAccess();
+
+      allow create: if canEnterData() &&
+                       isValidId(entryId) &&
+                       incoming().keys().hasAll([
+                         'createdBy',
+                         'createdByLabel',
+                         'date',
+                         'plant',
+                         'size',
+                         'sqmPerBox',
+                         'model',
+                         'aGradeBoxes',
+                         'bGradeBoxes',
+                         'rejectionBoxes',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'createdBy',
+                         'createdByLabel',
+                         'date',
+                         'plant',
+                         'size',
+                         'sqmPerBox',
+                         'model',
+                         'aGradeBoxes',
+                         'bGradeBoxes',
+                         'rejectionBoxes',
+                         'notes',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       incoming().createdBy == request.auth.uid &&
+                       isValidProductionEntry(incoming());
+
+      allow update: if canEnterData() &&
+                       isValidId(entryId) &&
+                       isValidProductionEntry(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdByLabel == existing().createdByLabel &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'date',
+                         'plant',
+                         'size',
+                         'sqmPerBox',
+                         'model',
+                         'aGradeBoxes',
+                         'bGradeBoxes',
+                         'rejectionBoxes',
+                         'notes',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if canEnterData() && isValidId(entryId);
+    }
+  }
+}

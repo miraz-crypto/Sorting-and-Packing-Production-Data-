@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile & Role",
+      "description": "Authenticated user identity and role assignment for RBAC enforcement.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in team role management and entry attributions."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email (restricted to owner and Admin)."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["OPERATOR", "MANAGER", "ADMIN"],
+          "description": "RBAC role: OPERATOR enters production data, MANAGER views reports and exports CSV, ADMIN manages roles and data."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created; clients must write FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated; clients must write FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "ProductionEntry": {
+      "title": "Production Entry",
+      "description": "Shared daily tile sorting and packing production record across Plants 1, 2, and 3.",
+      "type": "object",
+      "properties": {
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the Operator or Admin who originally logged this entry."
+        },
+        "createdByLabel": {
+          "type": "string",
+          "description": "Non-PII display label of the operator who logged this record."
+        },
+        "date": {
+          "type": "string",
+          "format": "date",
+          "description": "Production date in YYYY-MM-DD format."
+        },
+        "plant": {
+          "type": "string",
+          "enum": ["Plant 1", "Plant 2", "Plant 3"],
+          "description": "Manufacturing plant name."
+        },
+        "size": {
+          "type": "string",
+          "description": "Tile size label (preset such as 60*60, 30*60 GP, or manual custom size)."
+        },
+        "sqmPerBox": {
+          "type": "number",
+          "description": "Square meters covered by one box of the specified tile size."
+        },
+        "model": {
+          "type": "string",
+          "description": "Manually entered tile model name or code."
+        },
+        "aGradeBoxes": {
+          "type": "integer",
+          "description": "Number of A Grade boxes packed."
+        },
+        "bGradeBoxes": {
+          "type": "integer",
+          "description": "Number of B Grade boxes packed."
+        },
+        "rejectionBoxes": {
+          "type": "integer",
+          "description": "Number of rejected boxes."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional shift or quality observation note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created; clients must write FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated; clients must write FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "createdBy",
+        "createdByLabel",
+        "date",
+        "plant",
+        "size",
+        "sqmPerBox",
+        "model",
+        "aGradeBoxes",
+        "bGradeBoxes",
+        "rejectionBoxes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/userProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user RBAC profile storing role (OPERATOR, MANAGER, ADMIN) and PII isolated to owner and Admin."
+    },
+    "/productionEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/ProductionEntry" },
+      "description": "Shared daily sorting and packing production logs; writeable by OPERATOR/ADMIN, readable by OPERATOR/MANAGER/ADMIN."
+    }
+  }
+}

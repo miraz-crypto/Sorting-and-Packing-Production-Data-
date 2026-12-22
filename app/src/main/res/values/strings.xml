@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">Sorting &amp; Packing Daily Production Data</string>
+    <string name="app_short_title">Sorting &amp; Packing</string>
+    <string name="app_subtitle">Daily Production Data</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_stock">Stock</string>
+    <string name="nav_logs">Logs</string>
+    <string name="action_new_entry">New Entry</string>
+    <string name="action_export_csv">Export CSV</string>
+    <string name="action_sign_in_google">Sign in with Google</string>
+    <string name="action_sign_out">Sign out</string>
+    <string name="cd_export_csv">Export production data as CSV</string>
+    <string name="cd_account_menu">Account menu</string>
+    <string name="cd_add_entry">Add daily production entry</string>
+    <string name="cd_edit_entry">Edit production entry</string>
+    <string name="cd_delete_entry">Delete production entry</string>
+    <string name="cd_pick_date">Select production date</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_close_dialog">Close</string>
+    <string name="cd_app_logo">Sorting and Packing emblem</string>
+</resources>
